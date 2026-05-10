@@ -14,12 +14,10 @@
 
     <!-- Header: logo + search controls -->
     <header class="flex flex-wrap justify-between items-center gap-5 mb-8 pb-5 border-b border-white/25">
-
       <div>
         <h1 class="logo-title text-[1.9rem] font-semibold tracking-tight">⛅ SkyVision</h1>
         <p class="text-[rgba(255,255,240,0.7)] text-sm mt-1">Live forecasts · global reach</p>
       </div>
-
       <div class="flex gap-3 flex-wrap">
         <div class="search-box flex items-center rounded-[60px] px-4.5 py-1 gap-2">
           <input
@@ -39,7 +37,15 @@
       </div>
     </header>
 
-    <!-- weather content injected here by JS -->
+    <!-- Dynamic weather content injected by app.js -->
+    <div id="weatherContent">
+      <div class="loading">🌤️ Loading weather data...</div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-9 text-center text-[rgba(255,255,245,0.6)] text-xs">
+      Powered by OpenWeatherMap &bull; 5-day forecast (3-hour intervals, shown daily)
+    </footer>
 
   </div>
 
