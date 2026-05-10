@@ -2,12 +2,97 @@
 const API_KEY       = 'bd5e378503939ddaee76f12ad7a97608';
 const BASE_CURRENT  = 'https://api.openweathermap.org/data/2.5/weather';
 const BASE_FORECAST = 'https://api.openweathermap.org/data/2.5/forecast';
+const STORAGE_KEY   = 'skyVisionRecentCities';
+const MAX_RECENT    = 6;
 
 // ── DOM refs ────────────────────────────────────────────────────────────────
 const weatherContentDiv = document.getElementById('weatherContent');
 const cityInput         = document.getElementById('cityInput');
 const searchBtn         = document.getElementById('searchBtn');
 const locationBtn       = document.getElementById('locationBtn');
+const recentDropdown    = document.getElementById('recentDropdown');
+const recentList        = document.getElementById('recentList');
+const clearAllBtn       = document.getElementById('clearAllBtn');
+
+// ── localStorage helpers ─────────────────────────────────────────────────────
+function getRecentCities() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentCity(cityName) {
+  const cities = getRecentCities().filter(
+    c => c.toLowerCase() !== cityName.toLowerCase()   // remove duplicate
+  );
+  cities.unshift(cityName);                           // most recent first
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cities.slice(0, MAX_RECENT)));
+}
+
+function removeRecentCity(cityName) {
+  const cities = getRecentCities().filter(
+    c => c.toLowerCase() !== cityName.toLowerCase()
+  );
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cities));
+}
+
+function clearAllRecentCities() {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+// ── Dropdown UI ──────────────────────────────────────────────────────────────
+function renderDropdown(filterText = '') {
+  const cities = getRecentCities();
+
+  const filtered = filterText
+    ? cities.filter(c => c.toLowerCase().startsWith(filterText.toLowerCase()))
+    : cities;
+
+  if (filtered.length === 0) {
+    hideDropdown();
+    return;
+  }
+
+  recentList.innerHTML = filtered.map(city => `
+    <li class="recent-item" data-city="${city}">
+      <span class="recent-item-icon">📍</span>
+      <span class="recent-item-name">${city}</span>
+      <button class="recent-item-remove" data-city="${city}" title="Remove">✕</button>
+    </li>
+  `).join('');
+
+  // City row click → fetch weather
+  recentList.querySelectorAll('.recent-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if (e.target.classList.contains('recent-item-remove')) return;
+      const city = item.dataset.city;
+      cityInput.value = city;
+      hideDropdown();
+      fetchWeatherData('city', city);
+    });
+  });
+
+  // Remove button click
+  recentList.querySelectorAll('.recent-item-remove').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeRecentCity(btn.dataset.city);
+      renderDropdown(cityInput.value.trim());
+    });
+  });
+
+  showDropdown();
+}
+
+function showDropdown() {
+  recentDropdown.classList.add('visible');
+}
+
+function hideDropdown() {
+  recentDropdown.classList.remove('visible');
+}
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function getIconUrl(iconCode) {
@@ -23,8 +108,9 @@ function showLoading() {
 }
 
 // ── Fetch ────────────────────────────────────────────────────────────────────
-async function fetchWeatherData(queryType, queryValue) {
+async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
   showLoading();
+  hideDropdown();
   try {
     let currentUrl, forecastUrl;
 
@@ -47,6 +133,11 @@ async function fetchWeatherData(queryType, queryValue) {
 
     const currentData  = await currentRes.json();
     const forecastData = await forecastRes.json();
+
+    // Save the canonical city name from the API (not the raw typed text)
+    if (saveToRecent) {
+      saveRecentCity(currentData.name);
+    }
 
     renderWeatherUI(currentData, forecastData);
   } catch (err) {
@@ -75,7 +166,6 @@ function renderWeatherUI(current, forecast) {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
 
-  // All layout uses CSS classes — no inline styles — so media queries can override
   const currentHtml = `
     <div class="current-weather">
       <div class="location-row">
@@ -112,7 +202,7 @@ function renderWeatherUI(current, forecast) {
       </div>
     </div>`;
 
-  // ── 5-day forecast: pick midday representative per day ──────────────────
+  // ── 5-day forecast ──────────────────────────────────────────────────────
   const dailyMap = new Map();
 
   for (const item of forecast.list) {
@@ -211,7 +301,38 @@ function searchCityWeather() {
 // ── Event listeners ──────────────────────────────────────────────────────────
 searchBtn.addEventListener('click', searchCityWeather);
 locationBtn.addEventListener('click', getUserLocation);
-cityInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') searchCityWeather(); });
 
-// ── Default load on startup ──────────────────────────────────────────────────
-fetchWeatherData('city', 'New York');
+cityInput.addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') searchCityWeather();
+});
+
+// Show dropdown on focus if there are stored cities
+cityInput.addEventListener('focus', () => {
+  renderDropdown(cityInput.value.trim());
+});
+
+// Filter dropdown as user types
+cityInput.addEventListener('input', () => {
+  renderDropdown(cityInput.value.trim());
+});
+
+// Close dropdown on Escape key
+cityInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideDropdown();
+});
+
+// Clear all button
+clearAllBtn.addEventListener('click', () => {
+  clearAllRecentCities();
+  hideDropdown();
+});
+
+// Close dropdown when clicking anywhere outside the search wrapper
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-wrapper')) {
+    hideDropdown();
+  }
+});
+
+// ── Default load on startup (not saved to recent) ────────────────────────────
+fetchWeatherData('city', 'New York', false);
