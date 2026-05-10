@@ -41,10 +41,82 @@
   background: rgba(255, 255, 255, 0.35);
 }
 
+/* ── Current weather card ── */
+.current-weather {
+  background: linear-gradient(120deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.05));
+  border-radius: 40px;
+  padding: 28px 32px;
+  margin-bottom: 40px;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: all 0.2s;
+}
+
+/* ── Weather detail grid items ── */
+.detail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+}
+.detail-label {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.detail-value {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+/* ── 5-day forecast cards ── */
+.forecast-card {
+  background: rgba(255, 255, 245, 0.12);
+  backdrop-filter: blur(4px);
+  border-radius: 28px;
+  padding: 18px 12px;
+  flex: 1 1 130px;
+  text-align: center;
+  transition: 0.2s ease;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.forecast-card:hover {
+  background: rgba(255, 255, 245, 0.22);
+  transform: translateY(-5px);
+}
+
+/* ── Error message ── */
+.error-msg {
+  background: rgba(220, 53, 69, 0.85);
+  border-radius: 60px;
+  padding: 12px 22px;
+  color: white;
+  font-weight: 500;
+  text-align: center;
+  margin-top: 18px;
+  backdrop-filter: blur(4px);
+}
+
 /* ── Loading / error text ── */
 .loading {
   text-align: center;
   color: white;
   padding: 25px;
   font-weight: 500;
+}
+
+/* ── Responsive breakpoints ── */
+@media (max-width: 750px) {
+  .weather-app {
+    padding: 18px;
+  }
+  .temperature {
+    font-size: 2.8rem !important;
+  }
+  .city-name {
+    font-size: 1.6rem !important;
+  }
+  .weather-icon {
+    width: 65px !important;
+    height: 65px !important;
+  }
 }
