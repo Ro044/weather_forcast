@@ -282,6 +282,45 @@
   line-height: 1;
 }
 
+.temp-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.temp-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+/* ── °C / °F pill toggle ── */
+.unit-toggle {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.unit-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+.unit-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: white;
+}
+.unit-btn.active {
+  background: #ff9f4a;
+  border-color: #ff9f4a;
+  color: #1e2f3a;
+}
+
 .feels-like {
   color: #cfecff;
   font-size: 1rem;
