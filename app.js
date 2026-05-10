@@ -55,7 +55,7 @@ async function fetchWeatherData(queryType, queryValue) {
   }
 }
 
-// ── Render current weather ───────────────────────────────────────────────────
+// ── Render ───────────────────────────────────────────────────────────────────
 function renderWeatherUI(current, forecast) {
   const timezoneOffset = current.timezone;
 
@@ -101,5 +101,63 @@ function renderWeatherUI(current, forecast) {
       </div>
     </div>`;
 
-  weatherContentDiv.innerHTML = currentHtml;
+  // ── 5-day forecast: pick midday representative per day ──────────────────
+  const dailyMap = new Map();
+
+  for (const item of forecast.list) {
+    const localItem = new Date(item.dt * 1000 + timezoneOffset * 1000);
+    const year  = localItem.getUTCFullYear();
+    const month = String(localItem.getUTCMonth() + 1).padStart(2, '0');
+    const day   = String(localItem.getUTCDate()).padStart(2, '0');
+    const dateKey = `${year}-${month}-${day}`;
+    const diff    = Math.abs(localItem.getUTCHours() - 13);
+
+    if (!dailyMap.has(dateKey) || diff < dailyMap.get(dateKey).diff) {
+      dailyMap.set(dateKey, { item, diff });
+    }
+  }
+
+  const todayLocal = new Date((current.dt + timezoneOffset) * 1000);
+  const todayKey   = `${todayLocal.getUTCFullYear()}-${String(todayLocal.getUTCMonth() + 1).padStart(2, '0')}-${String(todayLocal.getUTCDate()).padStart(2, '0')}`;
+
+  const extendedItems = Array.from(dailyMap.entries())
+    .filter(([date]) => date !== todayKey)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 5)
+    .map(([, { item }]) => item);
+
+  let forecastCardsHtml = '';
+  if (extendedItems.length === 0) {
+    forecastCardsHtml = '<div style="color:white; text-align:center;">Extended forecast not available.</div>';
+  } else {
+    for (const item of extendedItems) {
+      const localDay = new Date(item.dt * 1000 + timezoneOffset * 1000);
+      const weekday  = localDay.toLocaleDateString('en-US', { weekday: 'short' });
+      const monthDay = localDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const dayTemp  = Math.round(item.main.temp);
+      const dayDesc  = item.weather[0].description;
+      const dayIcon  = item.weather[0].icon;
+      forecastCardsHtml += `
+        <div class="forecast-card">
+          <div style="font-weight:700; font-size:1.1rem; color:#ffefb9;">
+            ${weekday}<br><span style="font-size:0.7rem; opacity:0.8;">${monthDay}</span>
+          </div>
+          <img src="${getIconUrl(dayIcon)}" alt="${dayDesc}" style="width:55px; height:55px; margin:8px auto; display:block;" />
+          <div style="font-weight:700; font-size:1.3rem; color:white;">${dayTemp}°C</div>
+          <div style="font-size:0.7rem; text-transform:capitalize; color:#cde5ff; margin-top:4px;">${dayDesc}</div>
+        </div>`;
+    }
+  }
+
+  const extendedHtml = `
+    <div style="margin-top:12px;">
+      <div style="font-size:1.5rem; font-weight:600; color:white; margin-bottom:20px; display:flex; align-items:center; gap:10px;">
+        📅 5-Day Extended Forecast <span style="font-size:0.85rem;">(daily average)</span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:18px; justify-content:space-between;">
+        ${forecastCardsHtml}
+      </div>
+    </div>`;
+
+  weatherContentDiv.innerHTML = currentHtml + extendedHtml;
 }
