@@ -23,16 +23,31 @@
 
       <!-- Search controls -->
       <div class="search-controls">
-        <div class="search-box">
-          <input
-            type="text"
-            id="cityInput"
-            placeholder="Search city..."
-            value="New York"
-            class="search-input"
-          />
-          <button id="searchBtn" class="search-btn">🔍 Forecast</button>
+
+        <!-- Wrapper gives the dropdown an anchor point -->
+        <div class="search-wrapper">
+          <div class="search-box">
+            <input
+              type="text"
+              id="cityInput"
+              placeholder="Search city..."
+              value="New York"
+              class="search-input"
+              autocomplete="off"
+            />
+            <button id="searchBtn" class="search-btn">🔍 Forecast</button>
+          </div>
+
+          <!-- Recent searches dropdown (hidden until cities are stored) -->
+          <div class="recent-dropdown" id="recentDropdown">
+            <div class="recent-header">
+              <span class="recent-header-label">🕐 Recent searches</span>
+              <button class="recent-clear-all" id="clearAllBtn">Clear all</button>
+            </div>
+            <ul class="recent-list" id="recentList"></ul>
+          </div>
         </div>
+
         <button id="locationBtn" class="location-btn">📍 My location</button>
       </div>
     </header>
