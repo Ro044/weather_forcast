@@ -282,18 +282,38 @@ function renderWeatherUI(current, forecast) {
     forecastCardsHtml = '<p class="no-forecast">Extended forecast not available.</p>';
   } else {
     for (const item of extendedItems) {
-      const localDay = new Date(item.dt * 1000 + timezoneOffset * 1000);
-      const weekday  = localDay.toLocaleDateString('en-US', { weekday: 'short' });
-      const monthDay = localDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const dayTemp  = Math.round(item.main.temp);
-      const dayDesc  = item.weather[0].description;
-      const dayIcon  = item.weather[0].icon;
+      const localDay  = new Date(item.dt * 1000 + timezoneOffset * 1000);
+      const weekday   = localDay.toLocaleDateString('en-US', { weekday: 'short' });
+      const fullDate  = localDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const dayTemp   = Math.round(item.main.temp);
+      const dayDesc   = item.weather[0].description;
+      const dayIcon   = item.weather[0].icon;
+      const dayWind   = (item.wind.speed * 3.6).toFixed(1);
+      const dayHumid  = item.main.humidity;
+
       forecastCardsHtml += `
         <div class="forecast-card">
-          <div class="forecast-day">${weekday}<br><span class="forecast-date">${monthDay}</span></div>
-          <img class="forecast-icon" src="${getIconUrl(dayIcon)}" alt="${dayDesc}" />
-          <div class="forecast-temp">${dayTemp}°C</div>
-          <div class="forecast-desc">${dayDesc}</div>
+          <div class="fc-header">
+            <span class="fc-weekday">${weekday}</span>
+            <span class="fc-date">${fullDate}</span>
+          </div>
+          <img class="fc-icon" src="${getIconUrl(dayIcon)}" alt="${dayDesc}" />
+          <div class="fc-desc">${dayDesc}</div>
+          <div class="fc-divider"></div>
+          <div class="fc-stats">
+            <div class="fc-stat">
+              <span class="fc-stat-icon">🌡️</span>
+              <span class="fc-stat-val fc-temp-val">${dayTemp}°C</span>
+            </div>
+            <div class="fc-stat">
+              <span class="fc-stat-icon">💨</span>
+              <span class="fc-stat-val">${dayWind} km/h</span>
+            </div>
+            <div class="fc-stat">
+              <span class="fc-stat-icon">💧</span>
+              <span class="fc-stat-val">${dayHumid}%</span>
+            </div>
+          </div>
         </div>`;
     }
   }
