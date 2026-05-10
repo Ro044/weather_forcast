@@ -1,17 +1,33 @@
-// ── Configuration ──────────────────────────────────────────────────────────
+/**
+ * SkyVision — Weather Forecast Application
+ *
+ * Fetches current weather and a 5-day forecast from OpenWeatherMap,
+ * then renders them into #weatherContent. All state (unit preference,
+ * recent cities) is kept client-side — no server required.
+ *
+ * API docs: https://openweathermap.org/api
+ */
+
+// ── Configuration ─────────────────────────────────────────────────────────────
 const API_KEY       = 'bd5e378503939ddaee76f12ad7a97608';
 const BASE_CURRENT  = 'https://api.openweathermap.org/data/2.5/weather';
 const BASE_FORECAST = 'https://api.openweathermap.org/data/2.5/forecast';
-const STORAGE_KEY   = 'skyVisionRecentCities';
-const MAX_RECENT    = 6;
 
-// ── Unit preference (persists across city searches) ──────────────────────────
+// localStorage key and cap for the recent-cities list
+const STORAGE_KEY = 'skyVisionRecentCities';
+const MAX_RECENT  = 6;
+
+// ── Module-level state ────────────────────────────────────────────────────────
+
+// Persists the selected unit across city changes so switching to °F and then
+// searching a new city still shows °F without the user having to toggle again.
 let currentUnit = 'C';
 
-// ── Last query (used by inline-error retry button) ────────────────────────────
+// Tracks the most recent fetch parameters so the inline-error "Try Again"
+// button can replay the exact same query without extra state passing.
 let lastQuery = { type: 'city', value: 'New York' };
 
-// ── DOM refs ────────────────────────────────────────────────────────────────
+// ── DOM references ────────────────────────────────────────────────────────────
 const weatherContentDiv = document.getElementById('weatherContent');
 const cityInput         = document.getElementById('cityInput');
 const searchBtn         = document.getElementById('searchBtn');
@@ -20,7 +36,15 @@ const recentDropdown    = document.getElementById('recentDropdown');
 const recentList        = document.getElementById('recentList');
 const clearAllBtn       = document.getElementById('clearAllBtn');
 
-// ── localStorage helpers ─────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// RECENT CITIES  (localStorage)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Read the stored city list from localStorage.
+ * The try/catch guards against JSON.parse failing on corrupted storage data.
+ * @returns {string[]} Array of city name strings, most-recent first.
+ */
 function getRecentCities() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
@@ -29,14 +53,25 @@ function getRecentCities() {
   }
 }
 
+/**
+ * Prepend a city to the recent list, remove any existing duplicate (case-
+ * insensitive), and cap the list at MAX_RECENT entries.
+ * We save the canonical name returned by the API (e.g. "New York City") rather
+ * than the raw user input so the list always looks clean.
+ * @param {string} cityName
+ */
 function saveRecentCity(cityName) {
   const cities = getRecentCities().filter(
-    c => c.toLowerCase() !== cityName.toLowerCase()   // remove duplicate
+    c => c.toLowerCase() !== cityName.toLowerCase()
   );
-  cities.unshift(cityName);                           // most recent first
+  cities.unshift(cityName);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cities.slice(0, MAX_RECENT)));
 }
 
+/**
+ * Remove a single city from the stored list by name (case-insensitive).
+ * @param {string} cityName
+ */
 function removeRecentCity(cityName) {
   const cities = getRecentCities().filter(
     c => c.toLowerCase() !== cityName.toLowerCase()
@@ -44,11 +79,22 @@ function removeRecentCity(cityName) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cities));
 }
 
+/** Wipe the entire recent-cities list from localStorage. */
 function clearAllRecentCities() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
-// ── Dropdown UI ──────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// RECENT SEARCHES DROPDOWN
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Build and show the recent-cities dropdown.
+ * If filterText is provided, only cities that start with that string are shown
+ * (used when the user is mid-typing to act as a lightweight autocomplete).
+ * Hides the dropdown automatically when the filtered list is empty.
+ * @param {string} [filterText='']
+ */
 function renderDropdown(filterText = '') {
   const cities = getRecentCities();
 
@@ -69,9 +115,10 @@ function renderDropdown(filterText = '') {
     </li>
   `).join('');
 
-  // City row click → fetch weather
+  // Attach click handlers after innerHTML is set so the elements exist in DOM
   recentList.querySelectorAll('.recent-item').forEach(item => {
     item.addEventListener('click', (e) => {
+      // Guard: don't trigger a search when the remove (✕) button is clicked
       if (e.target.classList.contains('recent-item-remove')) return;
       const city = item.dataset.city;
       cityInput.value = city;
@@ -80,9 +127,9 @@ function renderDropdown(filterText = '') {
     });
   });
 
-  // Remove button click
   recentList.querySelectorAll('.recent-item-remove').forEach(btn => {
     btn.addEventListener('click', (e) => {
+      // Stop the click from bubbling up to the parent <li> search handler
       e.stopPropagation();
       removeRecentCity(btn.dataset.city);
       renderDropdown(cityInput.value.trim());
@@ -92,15 +139,34 @@ function renderDropdown(filterText = '') {
   showDropdown();
 }
 
+/** Make the dropdown visible by toggling the CSS class. */
 function showDropdown() {
   recentDropdown.classList.add('visible');
 }
 
+/** Hide the dropdown by removing the visible class. */
 function hideDropdown() {
   recentDropdown.classList.remove('visible');
 }
 
-// ── Weather alert logic ──────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// WEATHER ALERTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Return an alert descriptor object if the temperature crosses a threshold,
+ * or null if conditions are normal. Checks are against raw °C from the API
+ * so the result is always accurate regardless of which unit the toggle shows.
+ *
+ * Thresholds:
+ *   >= 40°C  → Extreme Heat  (red)
+ *   >= 35°C  → Heat Warning  (orange)
+ *   <= -10°C → Extreme Cold  (indigo)
+ *   <=   0°C → Freezing      (blue)
+ *
+ * @param {number} tempC  Temperature in Celsius.
+ * @returns {{ type: string, icon: string, title: string, message: string }|null}
+ */
 function checkAlert(tempC) {
   if (tempC >= 40) return {
     type:    'alert-extreme-heat',
@@ -129,16 +195,30 @@ function checkAlert(tempC) {
   return null;
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// UI HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Build the CDN URL for a weather condition icon.
+ * Using @2x gives a 100×100 px image which is sharp on retina displays.
+ * @param {string} iconCode  e.g. "10d" (day rain)
+ * @returns {string}
+ */
 function getIconUrl(iconCode) {
   return `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
 }
 
+/** Replace #weatherContent with a spinner while a fetch is in progress. */
 function showLoading() {
   weatherContentDiv.innerHTML = `<div class="loading">🌀 Fetching latest forecast...</div>`;
 }
 
-// ── Toast notification system ────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// TOAST NOTIFICATION SYSTEM
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Maps toast type → display icon and heading shown in the notification.
 const TOAST_META = {
   error:   { icon: '❌', title: 'Error' },
   warning: { icon: '⚠️', title: 'Warning' },
@@ -146,12 +226,26 @@ const TOAST_META = {
   success: { icon: '✅', title: 'Success' },
 };
 
+/**
+ * Create and display a self-dismissing toast notification.
+ *
+ * The double requestAnimationFrame is intentional: the first rAF fires
+ * after the element is appended to the DOM, and the second fires after the
+ * browser has painted it (opacity: 0, translateX: 110%). Only then do we
+ * add .visible so the CSS transition actually runs. Without the double rAF,
+ * the element jumps straight to the visible state with no animation.
+ *
+ * @param {string} message   User-facing text.
+ * @param {'error'|'warning'|'info'|'success'} [type='error']
+ * @param {number} [duration=5000]  Auto-dismiss delay in ms.
+ */
 function showToast(message, type = 'error', duration = 5000) {
   const container = document.getElementById('toastContainer');
   const { icon, title } = TOAST_META[type] || TOAST_META.error;
 
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
+  // CSS reads --toast-duration to drive the progress-bar animation
   toast.style.setProperty('--toast-duration', `${duration}ms`);
   toast.innerHTML = `
     <span class="toast-icon">${icon}</span>
@@ -163,13 +257,14 @@ function showToast(message, type = 'error', duration = 5000) {
     <div class="toast-progress"></div>`;
 
   container.appendChild(toast);
-  // Double rAF ensures element is painted before transition starts
   requestAnimationFrame(() => requestAnimationFrame(() => toast.classList.add('visible')));
 
   const dismiss = () => {
     toast.classList.remove('visible');
+    // Remove the element only after the slide-out transition completes
     toast.addEventListener('transitionend', () => toast.remove(), { once: true });
   };
+
   const timer = setTimeout(dismiss, duration);
   toast.querySelector('.toast-close').addEventListener('click', () => {
     clearTimeout(timer);
@@ -177,26 +272,47 @@ function showToast(message, type = 'error', duration = 5000) {
   });
 }
 
-// ── Error categorisation ─────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// ERROR HANDLING
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Map an HTTP status code (or offline state) to a user-friendly message and
+ * toast severity. Called before showing any error so all API error text is
+ * consistent and lives in one place.
+ *
+ * @param {number} statusCode   HTTP response status (e.g. 404).
+ * @param {string} [rawMessage] Message from the API JSON body (fallback only).
+ * @returns {{ msg: string, type: string }}
+ */
 function getErrorInfo(statusCode, rawMessage = '') {
   if (!navigator.onLine) return {
     msg:  'No internet connection. Please check your network and try again.',
     type: 'warning',
   };
+
   const MAP = {
-    401: { msg: 'Invalid API key. Please check the application configuration.',          type: 'error'   },
-    404: { msg: 'City not found. Please check the spelling and try again.',              type: 'warning' },
-    429: { msg: 'Too many requests. Please wait a moment before searching again.',       type: 'warning' },
+    401: { msg: 'Invalid API key. Please check the application configuration.',     type: 'error'   },
+    404: { msg: 'City not found. Please check the spelling and try again.',         type: 'warning' },
+    429: { msg: 'Too many requests. Please wait a moment before searching again.',  type: 'warning' },
   };
+
   if (MAP[statusCode]) return MAP[statusCode];
+
   if (statusCode >= 500) return {
     msg:  'The weather service is temporarily unavailable. Please try again later.',
     type: 'error',
   };
+
   return { msg: rawMessage || 'Something went wrong. Please try again.', type: 'error' };
 }
 
-// ── Inline error (replaces weatherContent when a fetch fails) ────────────────
+/**
+ * Render a full-panel error state inside #weatherContent with a retry button.
+ * Used when a fetch fails and there is no previous weather data to keep
+ * visible. The retry button replays lastQuery so no extra state is needed.
+ * @param {string} message
+ */
 function showInlineError(message) {
   weatherContentDiv.innerHTML = `
     <div class="inline-error">
@@ -211,11 +327,29 @@ function showInlineError(message) {
   });
 }
 
-// ── Fetch ────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA FETCHING
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Fetch current weather and 5-day forecast in parallel, then hand the data
+ * to renderWeatherUI(). Both requests fire at the same time with Promise.all
+ * to minimise total wait time.
+ *
+ * Error strategy:
+ *  - Non-OK HTTP responses → getErrorInfo() + showToast() + showInlineError()
+ *  - Network failure (fetch throws) → check navigator.onLine for a specific msg
+ *  - We never throw from inside the catch so the UI always reaches a stable state.
+ *
+ * @param {'city'|'coord'} queryType
+ * @param {string|{lat:number,lon:number}} queryValue  City name or coordinates.
+ * @param {boolean} [saveToRecent=true]  False on default startup and retry.
+ */
 async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
   lastQuery = { type: queryType, value: queryValue };
   showLoading();
   hideDropdown();
+
   try {
     let currentUrl, forecastUrl;
 
@@ -231,6 +365,7 @@ async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
     const [currentRes, forecastRes] = await Promise.all([fetch(currentUrl), fetch(forecastUrl)]);
 
     if (!currentRes.ok) {
+      // .catch(()=>({})) prevents a second exception if the error body isn't JSON
       const body = await currentRes.json().catch(() => ({}));
       const { msg, type } = getErrorInfo(currentRes.status, body.message);
       showToast(msg, type);
@@ -247,7 +382,9 @@ async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
     const currentData  = await currentRes.json();
     const forecastData = await forecastRes.json();
 
+    // Save using the API's canonical city name, not the raw user input
     if (saveToRecent) saveRecentCity(currentData.name);
+
     renderWeatherUI(currentData, forecastData);
 
   } catch (err) {
@@ -260,8 +397,22 @@ async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
   }
 }
 
-// ── Render ───────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDERING
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Build and inject the full weather UI into #weatherContent.
+ * All layout uses CSS class names (no inline styles) so the responsive
+ * media queries in input.css can override them at every breakpoint.
+ *
+ * @param {object} current   Response from /data/2.5/weather
+ * @param {object} forecast  Response from /data/2.5/forecast
+ */
 function renderWeatherUI(current, forecast) {
+  // current.timezone is seconds offset from UTC for the queried city.
+  // Adding it to a UTC timestamp gives the correct local date/time there,
+  // which avoids showing the user's own timezone instead of the city's.
   const timezoneOffset = current.timezone;
 
   const cityName   = current.name;
@@ -271,16 +422,20 @@ function renderWeatherUI(current, forecast) {
   const condition  = current.weather[0].description;
   const iconCode   = current.weather[0].icon;
   const humidity   = current.main.humidity;
+  // API returns wind speed in m/s; multiply by 3.6 to convert to km/h
   const windKmh    = (current.wind.speed * 3.6).toFixed(1);
   const pressure   = current.main.pressure;
+  // API returns visibility in metres; divide by 1000 for km
   const visibility = (current.visibility / 1000).toFixed(1);
 
+  // Construct the local date string using the city's own timezone offset
   const localDateObj  = new Date((current.dt + timezoneOffset) * 1000);
   const formattedDate = localDateObj.toLocaleDateString('en-US', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
 
-  const alert = checkAlert(temp);
+  // checkAlert uses raw °C so it's accurate regardless of the displayed unit
+  const alert    = checkAlert(temp);
   const alertHtml = alert ? `
     <div class="weather-alert ${alert.type}" id="weatherAlert">
       <span class="alert-icon">${alert.icon}</span>
@@ -301,6 +456,10 @@ function renderWeatherUI(current, forecast) {
       <div class="weather-main">
         <div class="temp-section">
           <img class="weather-icon" src="${getIconUrl(iconCode)}" alt="${condition}" />
+          <!--
+            data-temp-c / data-feels-c store the raw °C values so the unit
+            toggle can convert without making another API call.
+          -->
           <div class="temp-block" data-temp-c="${temp}" data-feels-c="${feelsLike}">
             <div class="temp-row">
               <span class="temperature" id="currentTemp">${temp}°C</span>
@@ -334,27 +493,36 @@ function renderWeatherUI(current, forecast) {
       </div>
     </div>`;
 
-  // ── 5-day forecast ──────────────────────────────────────────────────────
-  const dailyMap = new Map();
+  // ── 5-day forecast ────────────────────────────────────────────────────────
+  //
+  // The /forecast endpoint returns 40 data points at 3-hour intervals over
+  // 5 days. We need one representative entry per day. Strategy: group by local
+  // date, then pick the slot whose local hour is closest to 13:00 (1 pm).
+  // Midday gives the most representative daytime conditions rather than a
+  // late-night slot that might be abnormally cold.
+  //
+  const dailyMap = new Map(); // key: 'YYYY-MM-DD' → { item, diff }
 
   for (const item of forecast.list) {
+    // Convert each slot's UTC timestamp to the city's local time
     const localItem = new Date(item.dt * 1000 + timezoneOffset * 1000);
-    const year  = localItem.getUTCFullYear();
-    const month = String(localItem.getUTCMonth() + 1).padStart(2, '0');
-    const day   = String(localItem.getUTCDate()).padStart(2, '0');
-    const dateKey = `${year}-${month}-${day}`;
-    const diff    = Math.abs(localItem.getUTCHours() - 13);
+    const year      = localItem.getUTCFullYear();
+    const month     = String(localItem.getUTCMonth() + 1).padStart(2, '0');
+    const day       = String(localItem.getUTCDate()).padStart(2, '0');
+    const dateKey   = `${year}-${month}-${day}`;
+    const diff      = Math.abs(localItem.getUTCHours() - 13);
 
     if (!dailyMap.has(dateKey) || diff < dailyMap.get(dateKey).diff) {
       dailyMap.set(dateKey, { item, diff });
     }
   }
 
+  // Build today's key in the same timezone so we can exclude it
   const todayLocal = new Date((current.dt + timezoneOffset) * 1000);
   const todayKey   = `${todayLocal.getUTCFullYear()}-${String(todayLocal.getUTCMonth() + 1).padStart(2, '0')}-${String(todayLocal.getUTCDate()).padStart(2, '0')}`;
 
   const extendedItems = Array.from(dailyMap.entries())
-    .filter(([date]) => date !== todayKey)
+    .filter(([date]) => date !== todayKey) // exclude today (shown in current card)
     .sort(([a], [b]) => a.localeCompare(b))
     .slice(0, 5)
     .map(([, { item }]) => item);
@@ -364,14 +532,14 @@ function renderWeatherUI(current, forecast) {
     forecastCardsHtml = '<p class="no-forecast">Extended forecast not available.</p>';
   } else {
     for (const item of extendedItems) {
-      const localDay  = new Date(item.dt * 1000 + timezoneOffset * 1000);
-      const weekday   = localDay.toLocaleDateString('en-US', { weekday: 'short' });
-      const fullDate  = localDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-      const dayTemp   = Math.round(item.main.temp);
-      const dayDesc   = item.weather[0].description;
-      const dayIcon   = item.weather[0].icon;
-      const dayWind   = (item.wind.speed * 3.6).toFixed(1);
-      const dayHumid  = item.main.humidity;
+      const localDay = new Date(item.dt * 1000 + timezoneOffset * 1000);
+      const weekday  = localDay.toLocaleDateString('en-US', { weekday: 'short' });
+      const fullDate = localDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const dayTemp  = Math.round(item.main.temp);
+      const dayDesc  = item.weather[0].description;
+      const dayIcon  = item.weather[0].icon;
+      const dayWind  = (item.wind.speed * 3.6).toFixed(1); // m/s → km/h
+      const dayHumid = item.main.humidity;
 
       forecastCardsHtml += `
         <div class="forecast-card">
@@ -411,9 +579,10 @@ function renderWeatherUI(current, forecast) {
     </div>`;
 
   weatherContentDiv.innerHTML = currentHtml + extendedHtml;
+
+  // Wire up interactive elements that were just injected into the DOM
   applyUnitToggle();
 
-  // Wire dismiss button if an alert was rendered
   const dismissBtn = document.getElementById('dismissAlert');
   if (dismissBtn) {
     dismissBtn.addEventListener('click', () => {
@@ -422,7 +591,17 @@ function renderWeatherUI(current, forecast) {
   }
 }
 
-// ── Unit toggle ──────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// UNIT TOGGLE  (°C / °F)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Wire up the °C/°F toggle buttons after each render and apply the currently
+ * remembered unit immediately. Reads raw °C values from data attributes on
+ * .temp-block so conversion is instant (no re-fetch needed). Only the current
+ * weather temperature and feels-like line change — the 5-day forecast always
+ * shows °C as a consistent reference.
+ */
 function applyUnitToggle() {
   const tempBlock     = document.querySelector('.temp-block');
   const currentTempEl = document.getElementById('currentTemp');
@@ -431,34 +610,41 @@ function applyUnitToggle() {
   const btnF          = document.getElementById('btnFahrenheit');
   if (!tempBlock) return;
 
-  const tempC   = parseFloat(tempBlock.dataset.tempC);
-  const feelsC  = parseFloat(tempBlock.dataset.feelsC);
+  const tempC  = parseFloat(tempBlock.dataset.tempC);
+  const feelsC = parseFloat(tempBlock.dataset.feelsC);
 
   function applyUnit(unit) {
-    currentUnit = unit;
+    currentUnit = unit; // persist across city searches
     if (unit === 'C') {
-      currentTempEl.textContent  = `${Math.round(tempC)}°C`;
-      feelsLikeEl.textContent    = `Feels like ${Math.round(feelsC)}°C`;
+      currentTempEl.textContent = `${Math.round(tempC)}°C`;
+      feelsLikeEl.textContent   = `Feels like ${Math.round(feelsC)}°C`;
       btnC.classList.add('active');
       btnF.classList.remove('active');
     } else {
       const tempF  = Math.round(tempC  * 9 / 5 + 32);
       const feelsF = Math.round(feelsC * 9 / 5 + 32);
-      currentTempEl.textContent  = `${tempF}°F`;
-      feelsLikeEl.textContent    = `Feels like ${feelsF}°F`;
+      currentTempEl.textContent = `${tempF}°F`;
+      feelsLikeEl.textContent   = `Feels like ${feelsF}°F`;
       btnF.classList.add('active');
       btnC.classList.remove('active');
     }
   }
 
-  // Apply remembered unit immediately after each render
-  applyUnit(currentUnit);
-
+  applyUnit(currentUnit); // immediately reflect remembered preference
   btnC.addEventListener('click', () => applyUnit('C'));
   btnF.addEventListener('click', () => applyUnit('F'));
 }
 
-// ── Geolocation ──────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// GEOLOCATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Called when the browser successfully resolves the user's position.
+ * The input field is updated to show coordinates so the user can see what was
+ * detected (helpful if the result looks unexpected).
+ * @param {GeolocationPosition} position
+ */
 function onLocationSuccess(position) {
   const lat = position.coords.latitude;
   const lon = position.coords.longitude;
@@ -466,6 +652,14 @@ function onLocationSuccess(position) {
   fetchWeatherData('coord', { lat, lon });
 }
 
+/**
+ * Called when geolocation fails. Shows a toast but does NOT wipe the weather
+ * content — the user should still be able to see whatever was previously loaded.
+ * Uses numeric err.code values instead of err.PERMISSION_DENIED constants
+ * because those constants are properties of the error object itself and are
+ * safer accessed as plain numbers (1/2/3) per the W3C Geolocation spec.
+ * @param {GeolocationPositionError} err
+ */
 function onLocationError(err) {
   const MESSAGES = {
     1: 'Location access denied. Please allow location permission or search by city name.',
@@ -473,10 +667,14 @@ function onLocationError(err) {
     3: 'Location request timed out. Please search by city name.',
   };
   const msg = MESSAGES[err.code] || 'Unable to retrieve your location. Please search manually.';
-  // Toast only — keep existing weather data visible in the background
   showToast(msg, 'warning');
 }
 
+/**
+ * Request the user's current location via the Geolocation API.
+ * enableHighAccuracy:true gives a GPS fix where available (more accurate than
+ * IP-based location). timeout:8000ms prevents an indefinite spinner.
+ */
 function getUserLocation() {
   if (!navigator.geolocation) {
     showToast('Geolocation is not supported by your browser. Please search by city name.', 'warning');
@@ -489,7 +687,14 @@ function getUserLocation() {
   });
 }
 
-// ── Search handler ───────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// SEARCH
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Validate the input and trigger a city search. Re-focuses the input on empty
+ * validation so the user can type immediately without clicking again.
+ */
 function searchCityWeather() {
   const city = cityInput.value.trim();
   if (!city) {
@@ -500,41 +705,51 @@ function searchCityWeather() {
   fetchWeatherData('city', city);
 }
 
-// ── Event listeners ──────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// EVENT LISTENERS
+// ─────────────────────────────────────────────────────────────────────────────
+
 searchBtn.addEventListener('click', searchCityWeather);
 locationBtn.addEventListener('click', getUserLocation);
 
+// Allow submitting the search with the Enter key
 cityInput.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') searchCityWeather();
 });
 
-// Show dropdown on focus if there are stored cities
+// Open recent-searches dropdown when the input gains focus
 cityInput.addEventListener('focus', () => {
   renderDropdown(cityInput.value.trim());
 });
 
-// Filter dropdown as user types
+// Filter the dropdown in real-time as the user types
 cityInput.addEventListener('input', () => {
   renderDropdown(cityInput.value.trim());
 });
 
-// Close dropdown on Escape key
+// Close dropdown with the Escape key (accessibility convenience)
 cityInput.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') hideDropdown();
 });
 
-// Clear all button
+// Wipe the entire recent-cities list
 clearAllBtn.addEventListener('click', () => {
   clearAllRecentCities();
   hideDropdown();
 });
 
-// Close dropdown when clicking anywhere outside the search wrapper
+// Close dropdown on any click that lands outside the search wrapper
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.search-wrapper')) {
     hideDropdown();
   }
 });
 
-// ── Default load on startup (not saved to recent) ────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// STARTUP
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Load New York on startup so the page is never blank.
+// saveToRecent = false so this default city doesn't pollute the recent list —
+// only cities the user explicitly searches should appear there.
 fetchWeatherData('city', 'New York', false);
