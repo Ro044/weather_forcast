@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* ── App card: glassmorphism container ── */
+.weather-app {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 25px 45px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.2);
+  transition: all 0.2s ease;
+}
+
+/* ── Logo gradient text ── */
+.logo-title {
+  background: linear-gradient(135deg, #fff, #c0e0ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ── Search box ── */
+.search-box {
+  background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(4px);
+}
+
+.search-btn {
+  background: #ff9f4a;
+  color: #1e2f3a;
+}
+.search-btn:hover {
+  background: #ffb46e;
+  transform: scale(0.97);
+}
+
+/* ── Location button ── */
+.location-btn {
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(4px);
+}
+.location-btn:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ── Loading / error text ── */
+.loading {
+  text-align: center;
+  color: white;
+  padding: 25px;
+  font-weight: 500;
+}
