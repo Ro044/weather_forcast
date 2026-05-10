@@ -8,6 +8,9 @@ const MAX_RECENT    = 6;
 // ── Unit preference (persists across city searches) ──────────────────────────
 let currentUnit = 'C';
 
+// ── Last query (used by inline-error retry button) ────────────────────────────
+let lastQuery = { type: 'city', value: 'New York' };
+
 // ── DOM refs ────────────────────────────────────────────────────────────────
 const weatherContentDiv = document.getElementById('weatherContent');
 const cityInput         = document.getElementById('cityInput');
@@ -131,16 +134,86 @@ function getIconUrl(iconCode) {
   return `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
 }
 
-function showError(message) {
-  weatherContentDiv.innerHTML = `<div class="error-msg">⚠️ ${message}</div>`;
-}
-
 function showLoading() {
   weatherContentDiv.innerHTML = `<div class="loading">🌀 Fetching latest forecast...</div>`;
 }
 
+// ── Toast notification system ────────────────────────────────────────────────
+const TOAST_META = {
+  error:   { icon: '❌', title: 'Error' },
+  warning: { icon: '⚠️', title: 'Warning' },
+  info:    { icon: 'ℹ️',  title: 'Info' },
+  success: { icon: '✅', title: 'Success' },
+};
+
+function showToast(message, type = 'error', duration = 5000) {
+  const container = document.getElementById('toastContainer');
+  const { icon, title } = TOAST_META[type] || TOAST_META.error;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.style.setProperty('--toast-duration', `${duration}ms`);
+  toast.innerHTML = `
+    <span class="toast-icon">${icon}</span>
+    <div class="toast-body">
+      <strong class="toast-title">${title}</strong>
+      <span class="toast-msg">${message}</span>
+    </div>
+    <button class="toast-close" aria-label="Dismiss">✕</button>
+    <div class="toast-progress"></div>`;
+
+  container.appendChild(toast);
+  // Double rAF ensures element is painted before transition starts
+  requestAnimationFrame(() => requestAnimationFrame(() => toast.classList.add('visible')));
+
+  const dismiss = () => {
+    toast.classList.remove('visible');
+    toast.addEventListener('transitionend', () => toast.remove(), { once: true });
+  };
+  const timer = setTimeout(dismiss, duration);
+  toast.querySelector('.toast-close').addEventListener('click', () => {
+    clearTimeout(timer);
+    dismiss();
+  });
+}
+
+// ── Error categorisation ─────────────────────────────────────────────────────
+function getErrorInfo(statusCode, rawMessage = '') {
+  if (!navigator.onLine) return {
+    msg:  'No internet connection. Please check your network and try again.',
+    type: 'warning',
+  };
+  const MAP = {
+    401: { msg: 'Invalid API key. Please check the application configuration.',          type: 'error'   },
+    404: { msg: 'City not found. Please check the spelling and try again.',              type: 'warning' },
+    429: { msg: 'Too many requests. Please wait a moment before searching again.',       type: 'warning' },
+  };
+  if (MAP[statusCode]) return MAP[statusCode];
+  if (statusCode >= 500) return {
+    msg:  'The weather service is temporarily unavailable. Please try again later.',
+    type: 'error',
+  };
+  return { msg: rawMessage || 'Something went wrong. Please try again.', type: 'error' };
+}
+
+// ── Inline error (replaces weatherContent when a fetch fails) ────────────────
+function showInlineError(message) {
+  weatherContentDiv.innerHTML = `
+    <div class="inline-error">
+      <div class="inline-error-icon">🌧️</div>
+      <p class="inline-error-title">Couldn't load weather data</p>
+      <p class="inline-error-msg">${message}</p>
+      <button class="inline-error-retry" id="retryBtn">🔄 Try Again</button>
+    </div>`;
+
+  document.getElementById('retryBtn').addEventListener('click', () => {
+    fetchWeatherData(lastQuery.type, lastQuery.value, false);
+  });
+}
+
 // ── Fetch ────────────────────────────────────────────────────────────────────
 async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
+  lastQuery = { type: queryType, value: queryValue };
   showLoading();
   hideDropdown();
   try {
@@ -158,23 +231,32 @@ async function fetchWeatherData(queryType, queryValue, saveToRecent = true) {
     const [currentRes, forecastRes] = await Promise.all([fetch(currentUrl), fetch(forecastUrl)]);
 
     if (!currentRes.ok) {
-      const err = await currentRes.json();
-      throw new Error(err.message || 'City not found or API error');
+      const body = await currentRes.json().catch(() => ({}));
+      const { msg, type } = getErrorInfo(currentRes.status, body.message);
+      showToast(msg, type);
+      showInlineError(msg);
+      return;
     }
-    if (!forecastRes.ok) throw new Error('Forecast data unavailable');
+    if (!forecastRes.ok) {
+      const { msg, type } = getErrorInfo(forecastRes.status);
+      showToast(msg, type);
+      showInlineError(msg);
+      return;
+    }
 
     const currentData  = await currentRes.json();
     const forecastData = await forecastRes.json();
 
-    // Save the canonical city name from the API (not the raw typed text)
-    if (saveToRecent) {
-      saveRecentCity(currentData.name);
-    }
-
+    if (saveToRecent) saveRecentCity(currentData.name);
     renderWeatherUI(currentData, forecastData);
+
   } catch (err) {
     console.error(err);
-    showError(err.message || 'Unable to fetch weather. Check city name or network.');
+    const msg = !navigator.onLine
+      ? 'No internet connection. Please check your network and try again.'
+      : 'Unable to reach the weather service. Please try again.';
+    showToast(msg, !navigator.onLine ? 'warning' : 'error');
+    showInlineError(msg);
   }
 }
 
@@ -385,18 +467,19 @@ function onLocationSuccess(position) {
 }
 
 function onLocationError(err) {
-  let msg = 'Unable to retrieve your location. ';
-  if (err.code === err.PERMISSION_DENIED)         msg += 'Permission denied.';
-  else if (err.code === err.POSITION_UNAVAILABLE) msg += 'Position unavailable.';
-  else                                            msg += 'Something went wrong.';
-  showError(msg);
-  const fallback = cityInput.value.trim() || 'New York';
-  fetchWeatherData('city', fallback);
+  const MESSAGES = {
+    1: 'Location access denied. Please allow location permission or search by city name.',
+    2: 'Your current location is unavailable. Please search by city name.',
+    3: 'Location request timed out. Please search by city name.',
+  };
+  const msg = MESSAGES[err.code] || 'Unable to retrieve your location. Please search manually.';
+  // Toast only — keep existing weather data visible in the background
+  showToast(msg, 'warning');
 }
 
 function getUserLocation() {
   if (!navigator.geolocation) {
-    showError('Geolocation not supported. Please search manually.');
+    showToast('Geolocation is not supported by your browser. Please search by city name.', 'warning');
     return;
   }
   showLoading();
@@ -409,7 +492,11 @@ function getUserLocation() {
 // ── Search handler ───────────────────────────────────────────────────────────
 function searchCityWeather() {
   const city = cityInput.value.trim();
-  if (!city) { showError('Please enter a city name.'); return; }
+  if (!city) {
+    showToast('Please enter a city name to search.', 'warning', 3000);
+    cityInput.focus();
+    return;
+  }
   fetchWeatherData('city', city);
 }
 
