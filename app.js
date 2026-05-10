@@ -75,29 +75,40 @@ function renderWeatherUI(current, forecast) {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
 
+  // All layout uses CSS classes — no inline styles — so media queries can override
   const currentHtml = `
     <div class="current-weather">
-      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; margin-bottom:20px; align-items:center; gap:10px;">
-        <div class="city-name" style="font-size:2.3rem; font-weight:700; color:white; letter-spacing:-0.3px;">${cityName}, ${country}</div>
-        <div style="color:#e0f0ff; font-weight:500; background:rgba(0,0,0,0.2); padding:6px 14px; border-radius:40px; font-size:0.9rem;">${formattedDate}</div>
+      <div class="location-row">
+        <div class="city-name">${cityName}, ${country}</div>
+        <div class="date-badge">${formattedDate}</div>
       </div>
-      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:25px;">
-        <div style="display:flex; align-items:center; gap:18px;">
-          <img class="weather-icon" src="${getIconUrl(iconCode)}" alt="${condition}"
-               style="width:90px; height:90px; filter:drop-shadow(2px 6px 12px rgba(0,0,0,0.3));" />
+      <div class="weather-main">
+        <div class="temp-section">
+          <img class="weather-icon" src="${getIconUrl(iconCode)}" alt="${condition}" />
           <div>
-            <div class="temperature" style="font-size:4.2rem; font-weight:700; color:white; line-height:1;">${temp}°C</div>
-            <div style="color:#cfecff; font-size:1rem; margin-top:8px; font-weight:500;">Feels like ${feelsLike}°C</div>
+            <div class="temperature">${temp}°C</div>
+            <div class="feels-like">Feels like ${feelsLike}°C</div>
           </div>
         </div>
-        <div style="font-size:1.5rem; font-weight:500; text-transform:capitalize; color:#ffffdd;">${condition}</div>
+        <div class="condition-desc">${condition}</div>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:16px; margin-top:28px;
-                  background:rgba(0,0,0,0.15); border-radius:32px; padding:18px 20px;">
-        <div class="detail-item"><span class="detail-label">💧 Humidity</span><span class="detail-value">${humidity}%</span></div>
-        <div class="detail-item"><span class="detail-label">🌬️ Wind</span><span class="detail-value">${windKmh} km/h</span></div>
-        <div class="detail-item"><span class="detail-label">🔽 Pressure</span><span class="detail-value">${pressure} hPa</span></div>
-        <div class="detail-item"><span class="detail-label">👁️ Visibility</span><span class="detail-value">${visibility} km</span></div>
+      <div class="details-grid">
+        <div class="detail-item">
+          <span class="detail-label">💧 Humidity</span>
+          <span class="detail-value">${humidity}%</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">🌬️ Wind</span>
+          <span class="detail-value">${windKmh} km/h</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">🔽 Pressure</span>
+          <span class="detail-value">${pressure} hPa</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">👁️ Visibility</span>
+          <span class="detail-value">${visibility} km</span>
+        </div>
       </div>
     </div>`;
 
@@ -128,7 +139,7 @@ function renderWeatherUI(current, forecast) {
 
   let forecastCardsHtml = '';
   if (extendedItems.length === 0) {
-    forecastCardsHtml = '<div style="color:white; text-align:center;">Extended forecast not available.</div>';
+    forecastCardsHtml = '<p class="no-forecast">Extended forecast not available.</p>';
   } else {
     for (const item of extendedItems) {
       const localDay = new Date(item.dt * 1000 + timezoneOffset * 1000);
@@ -139,22 +150,20 @@ function renderWeatherUI(current, forecast) {
       const dayIcon  = item.weather[0].icon;
       forecastCardsHtml += `
         <div class="forecast-card">
-          <div style="font-weight:700; font-size:1.1rem; color:#ffefb9;">
-            ${weekday}<br><span style="font-size:0.7rem; opacity:0.8;">${monthDay}</span>
-          </div>
-          <img src="${getIconUrl(dayIcon)}" alt="${dayDesc}" style="width:55px; height:55px; margin:8px auto; display:block;" />
-          <div style="font-weight:700; font-size:1.3rem; color:white;">${dayTemp}°C</div>
-          <div style="font-size:0.7rem; text-transform:capitalize; color:#cde5ff; margin-top:4px;">${dayDesc}</div>
+          <div class="forecast-day">${weekday}<br><span class="forecast-date">${monthDay}</span></div>
+          <img class="forecast-icon" src="${getIconUrl(dayIcon)}" alt="${dayDesc}" />
+          <div class="forecast-temp">${dayTemp}°C</div>
+          <div class="forecast-desc">${dayDesc}</div>
         </div>`;
     }
   }
 
   const extendedHtml = `
-    <div style="margin-top:12px;">
-      <div style="font-size:1.5rem; font-weight:600; color:white; margin-bottom:20px; display:flex; align-items:center; gap:10px;">
-        📅 5-Day Extended Forecast <span style="font-size:0.85rem;">(daily average)</span>
+    <div class="forecast-section">
+      <div class="forecast-title">
+        📅 5-Day Extended Forecast <span class="forecast-subtitle">(daily average)</span>
       </div>
-      <div style="display:flex; flex-wrap:wrap; gap:18px; justify-content:space-between;">
+      <div class="forecast-cards-wrap">
         ${forecastCardsHtml}
       </div>
     </div>`;
@@ -172,7 +181,7 @@ function onLocationSuccess(position) {
 
 function onLocationError(err) {
   let msg = 'Unable to retrieve your location. ';
-  if (err.code === err.PERMISSION_DENIED)        msg += 'Permission denied.';
+  if (err.code === err.PERMISSION_DENIED)         msg += 'Permission denied.';
   else if (err.code === err.POSITION_UNAVAILABLE) msg += 'Position unavailable.';
   else                                            msg += 'Something went wrong.';
   showError(msg);
