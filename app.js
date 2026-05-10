@@ -97,6 +97,35 @@ function hideDropdown() {
   recentDropdown.classList.remove('visible');
 }
 
+// ── Weather alert logic ──────────────────────────────────────────────────────
+function checkAlert(tempC) {
+  if (tempC >= 40) return {
+    type:    'alert-extreme-heat',
+    icon:    '🔥',
+    title:   'Extreme Heat Alert',
+    message: `Temperature is ${tempC}°C. Stay indoors, stay hydrated, and avoid all outdoor activity.`
+  };
+  if (tempC >= 35) return {
+    type:    'alert-heat',
+    icon:    '☀️',
+    title:   'Heat Warning',
+    message: `Temperature is ${tempC}°C. Take precautions outdoors and drink plenty of water.`
+  };
+  if (tempC <= -10) return {
+    type:    'alert-extreme-cold',
+    icon:    '🧊',
+    title:   'Extreme Cold Alert',
+    message: `Temperature is ${tempC}°C. Risk of frostbite. Stay indoors and layer up.`
+  };
+  if (tempC <= 0) return {
+    type:    'alert-cold',
+    icon:    '❄️',
+    title:   'Freezing Alert',
+    message: `Temperature is ${tempC}°C. Below freezing — watch for ice and dress warmly.`
+  };
+  return null;
+}
+
 // ── Helpers ─────────────────────────────────────────────────────────────────
 function getIconUrl(iconCode) {
   return `https://openweathermap.org/img/wn/${iconCode}@2x.png`;
@@ -169,12 +198,24 @@ function renderWeatherUI(current, forecast) {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
 
+  const alert = checkAlert(temp);
+  const alertHtml = alert ? `
+    <div class="weather-alert ${alert.type}" id="weatherAlert">
+      <span class="alert-icon">${alert.icon}</span>
+      <div class="alert-body">
+        <strong class="alert-title">${alert.title}</strong>
+        <span class="alert-msg">${alert.message}</span>
+      </div>
+      <button class="alert-dismiss" id="dismissAlert" title="Dismiss">✕</button>
+    </div>` : '';
+
   const currentHtml = `
     <div class="current-weather">
       <div class="location-row">
         <div class="city-name">${cityName}, ${country}</div>
         <div class="date-badge">${formattedDate}</div>
       </div>
+      ${alertHtml}
       <div class="weather-main">
         <div class="temp-section">
           <img class="weather-icon" src="${getIconUrl(iconCode)}" alt="${condition}" />
@@ -269,6 +310,14 @@ function renderWeatherUI(current, forecast) {
 
   weatherContentDiv.innerHTML = currentHtml + extendedHtml;
   applyUnitToggle();
+
+  // Wire dismiss button if an alert was rendered
+  const dismissBtn = document.getElementById('dismissAlert');
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => {
+      document.getElementById('weatherAlert').remove();
+    });
+  }
 }
 
 // ── Unit toggle ──────────────────────────────────────────────────────────────
