@@ -11,7 +11,36 @@
       style="background: linear-gradient(145deg, #0b2b3b 0%, #1a4a6e 100%); font-family: 'Inter', sans-serif;">
 
   <div class="weather-app w-full max-w-6xl rounded-[48px] p-7 shadow-2xl">
-    <!-- header, search, weather content go here -->
+
+    <!-- Header: logo + search controls -->
+    <header class="flex flex-wrap justify-between items-center gap-5 mb-8 pb-5 border-b border-white/25">
+
+      <div>
+        <h1 class="logo-title text-[1.9rem] font-semibold tracking-tight">⛅ SkyVision</h1>
+        <p class="text-[rgba(255,255,240,0.7)] text-sm mt-1">Live forecasts · global reach</p>
+      </div>
+
+      <div class="flex gap-3 flex-wrap">
+        <div class="search-box flex items-center rounded-[60px] px-4.5 py-1 gap-2">
+          <input
+            type="text"
+            id="cityInput"
+            placeholder="Search city... e.g., London, Tokyo"
+            value="New York"
+            class="bg-transparent border-none outline-none text-white font-medium w-52 text-base placeholder-[rgba(255,255,240,0.7)]"
+          />
+          <button id="searchBtn" class="search-btn rounded-[50px] px-5 py-2 font-semibold text-sm cursor-pointer transition-transform">
+            🔍 Forecast
+          </button>
+        </div>
+        <button id="locationBtn" class="location-btn flex items-center gap-2 rounded-[60px] px-5 font-medium text-sm text-white cursor-pointer transition-colors">
+          📍 Use my location
+        </button>
+      </div>
+    </header>
+
+    <!-- weather content injected here by JS -->
+
   </div>
 
   <script src="app.js"></script>
