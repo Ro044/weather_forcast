@@ -50,6 +50,11 @@
   align-items: center;
 }
 
+/* ── Search wrapper: anchor for the dropdown ── */
+.search-wrapper {
+  position: relative;
+}
+
 .search-box {
   display: flex;
   align-items: center;
@@ -104,6 +109,112 @@
   min-height: 44px;
 }
 .location-btn:hover { background: rgba(255, 255, 255, 0.35); }
+
+/* ════════════════════════════════════════════════════════
+   RECENT SEARCHES DROPDOWN
+════════════════════════════════════════════════════════ */
+.recent-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: rgba(10, 30, 50, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  overflow: hidden;
+  z-index: 100;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+  animation: dropIn 0.18s ease;
+}
+
+.recent-dropdown.visible {
+  display: block;
+}
+
+@keyframes dropIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.recent-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 16px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.recent-header-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: rgba(255, 255, 240, 0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.recent-clear-all {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #ff9f4a;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+  transition: color 0.15s;
+}
+.recent-clear-all:hover { color: #ffb46e; }
+
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: background 0.15s;
+  color: white;
+}
+.recent-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.recent-item-icon {
+  font-size: 0.85rem;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.recent-item-name {
+  flex: 1;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.recent-item-remove {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: color 0.15s, background 0.15s;
+  flex-shrink: 0;
+}
+.recent-item-remove:hover {
+  color: #ff6b6b;
+  background: rgba(255, 107, 107, 0.12);
+}
 
 /* ════════════════════════════════════════════════════════
    CURRENT WEATHER CARD
