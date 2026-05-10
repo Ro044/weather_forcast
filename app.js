@@ -5,6 +5,9 @@ const BASE_FORECAST = 'https://api.openweathermap.org/data/2.5/forecast';
 const STORAGE_KEY   = 'skyVisionRecentCities';
 const MAX_RECENT    = 6;
 
+// ── Unit preference (persists across city searches) ──────────────────────────
+let currentUnit = 'C';
+
 // ── DOM refs ────────────────────────────────────────────────────────────────
 const weatherContentDiv = document.getElementById('weatherContent');
 const cityInput         = document.getElementById('cityInput');
@@ -175,9 +178,15 @@ function renderWeatherUI(current, forecast) {
       <div class="weather-main">
         <div class="temp-section">
           <img class="weather-icon" src="${getIconUrl(iconCode)}" alt="${condition}" />
-          <div>
-            <div class="temperature">${temp}°C</div>
-            <div class="feels-like">Feels like ${feelsLike}°C</div>
+          <div class="temp-block" data-temp-c="${temp}" data-feels-c="${feelsLike}">
+            <div class="temp-row">
+              <span class="temperature" id="currentTemp">${temp}°C</span>
+              <div class="unit-toggle">
+                <button class="unit-btn ${currentUnit === 'C' ? 'active' : ''}" id="btnCelsius">°C</button>
+                <button class="unit-btn ${currentUnit === 'F' ? 'active' : ''}" id="btnFahrenheit">°F</button>
+              </div>
+            </div>
+            <div class="feels-like" id="feelsLikeTemp">Feels like ${feelsLike}°C</div>
           </div>
         </div>
         <div class="condition-desc">${condition}</div>
@@ -259,6 +268,43 @@ function renderWeatherUI(current, forecast) {
     </div>`;
 
   weatherContentDiv.innerHTML = currentHtml + extendedHtml;
+  applyUnitToggle();
+}
+
+// ── Unit toggle ──────────────────────────────────────────────────────────────
+function applyUnitToggle() {
+  const tempBlock     = document.querySelector('.temp-block');
+  const currentTempEl = document.getElementById('currentTemp');
+  const feelsLikeEl   = document.getElementById('feelsLikeTemp');
+  const btnC          = document.getElementById('btnCelsius');
+  const btnF          = document.getElementById('btnFahrenheit');
+  if (!tempBlock) return;
+
+  const tempC   = parseFloat(tempBlock.dataset.tempC);
+  const feelsC  = parseFloat(tempBlock.dataset.feelsC);
+
+  function applyUnit(unit) {
+    currentUnit = unit;
+    if (unit === 'C') {
+      currentTempEl.textContent  = `${Math.round(tempC)}°C`;
+      feelsLikeEl.textContent    = `Feels like ${Math.round(feelsC)}°C`;
+      btnC.classList.add('active');
+      btnF.classList.remove('active');
+    } else {
+      const tempF  = Math.round(tempC  * 9 / 5 + 32);
+      const feelsF = Math.round(feelsC * 9 / 5 + 32);
+      currentTempEl.textContent  = `${tempF}°F`;
+      feelsLikeEl.textContent    = `Feels like ${feelsF}°F`;
+      btnF.classList.add('active');
+      btnC.classList.remove('active');
+    }
+  }
+
+  // Apply remembered unit immediately after each render
+  applyUnit(currentUnit);
+
+  btnC.addEventListener('click', () => applyUnit('C'));
+  btnF.addEventListener('click', () => applyUnit('F'));
 }
 
 // ── Geolocation ──────────────────────────────────────────────────────────────
