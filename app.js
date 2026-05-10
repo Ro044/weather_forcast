@@ -161,3 +161,48 @@ function renderWeatherUI(current, forecast) {
 
   weatherContentDiv.innerHTML = currentHtml + extendedHtml;
 }
+
+// ── Geolocation ──────────────────────────────────────────────────────────────
+function onLocationSuccess(position) {
+  const lat = position.coords.latitude;
+  const lon = position.coords.longitude;
+  cityInput.value = `Lat:${lat.toFixed(1)} Lon:${lon.toFixed(1)}`;
+  fetchWeatherData('coord', { lat, lon });
+}
+
+function onLocationError(err) {
+  let msg = 'Unable to retrieve your location. ';
+  if (err.code === err.PERMISSION_DENIED)        msg += 'Permission denied.';
+  else if (err.code === err.POSITION_UNAVAILABLE) msg += 'Position unavailable.';
+  else                                            msg += 'Something went wrong.';
+  showError(msg);
+  const fallback = cityInput.value.trim() || 'New York';
+  fetchWeatherData('city', fallback);
+}
+
+function getUserLocation() {
+  if (!navigator.geolocation) {
+    showError('Geolocation not supported. Please search manually.');
+    return;
+  }
+  showLoading();
+  navigator.geolocation.getCurrentPosition(onLocationSuccess, onLocationError, {
+    enableHighAccuracy: true,
+    timeout: 8000,
+  });
+}
+
+// ── Search handler ───────────────────────────────────────────────────────────
+function searchCityWeather() {
+  const city = cityInput.value.trim();
+  if (!city) { showError('Please enter a city name.'); return; }
+  fetchWeatherData('city', city);
+}
+
+// ── Event listeners ──────────────────────────────────────────────────────────
+searchBtn.addEventListener('click', searchCityWeather);
+locationBtn.addEventListener('click', getUserLocation);
+cityInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') searchCityWeather(); });
+
+// ── Default load on startup ──────────────────────────────────────────────────
+fetchWeatherData('city', 'New York');
